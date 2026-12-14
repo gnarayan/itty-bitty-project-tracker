@@ -183,11 +183,31 @@ def _has_column(conn, table, column):
     return any(row[1] == column for row in cur.fetchall())
 
 
+def _xp_alias_map():
+    """Folder name → project label (e.g. 'alpha_project' → 'Alpha'), case-insensitive."""
+    m = {}
+    for label, tail in PROJECTS:
+        m[label.lower()] = label
+        m[str(tail).rstrip("/").split("/")[-1].lower()] = label
+    return m
+
+
 def _parse_xp_tags(xp_str):
-    """Parse a comma-separated xp_tags string into a list of non-empty labels."""
+    """Parse a comma-separated xp_tags string into a list of non-empty labels.
+
+    A tag naming a project's folder instead of its label ('alpha_project' for
+    ('Alpha', 'work/alpha_project')) is folded onto the label, so one project never
+    shows up as two entries."""
     if not xp_str:
         return []
-    return [t.strip() for t in xp_str.split(",") if t.strip()]
+    alias = _xp_alias_map()
+    out = []
+    for t in (t.strip() for t in xp_str.split(",")):
+        if t:
+            t = alias.get(t.lower(), t)
+            if t not in out:
+                out.append(t)
+    return out
 
 
 def fetch_master_items(cutoff_date_str):

@@ -125,6 +125,10 @@ class TestAddGuard(_ProjectFixture):
         audit = json.loads(self._run("audit", "--json").stdout)
         self.assertEqual(audit["guard_matches"], [])   # overridden items are not re-flagged
 
+    def test_guard_skips_standing_section(self):
+        self._guard_on(); self._init()
+        self._add("--section", "backlog", "--title", "Email Bob about the thing")   # backlog = STANDING_SLUG here
+
     def test_audit_lists_items_added_before_guard(self):
         self._init()
         self._add("--title", "Forward the slides")      # no guard yet
@@ -165,6 +169,14 @@ class TestEventGrace(_ProjectFixture):
         audit = json.loads(self._run("audit", "--json").stdout)
         self.assertEqual(audit["overdue_open"], [])
         self.assertEqual(audit["overdue_event"], [])
+
+
+class TestXpAlias(unittest.TestCase):
+    def test_folder_name_tag_folds_onto_label(self):
+        import rollup
+        with unittest.mock.patch.object(rollup, "PROJECTS", [("Alpha", "work/alpha_project")]):
+            self.assertEqual(rollup._parse_xp_tags("alpha_project, alpha ,Notes"),
+                             ["Alpha", "Notes"])
 
 
 class TestDone(_ProjectFixture):

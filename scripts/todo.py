@@ -849,7 +849,9 @@ def cmd_add(args):
                 sys.exit(str(e))
 
     status_text = read_status_arg(args) or "OPEN"
-    why_guard = guard_match(args.title)
+    # Standing / Watch is where waiting items and monitors belong, so the guard
+    # (which exists to keep the actionable list clean) does not apply there.
+    why_guard = None if args.section == STANDING_SLUG else guard_match(args.title)
     force_why = (getattr(args, 'force_why', None) or "").strip()
     if why_guard and not force_why:
         print(f"add refused by ADD_GUARD: {why_guard}\n"
@@ -1313,7 +1315,7 @@ def audit_items(conn, today, overdue_days=14, stale_days=90, dup_threshold=0.4):
             out["guard_matches"].append({**ref(r), "reason": gw})
         dl = r['deadline'] or ''
         # An item whose title names a dated event that has passed is flagged after a
-        # 2-day grace ("Quiz 6 (Tue Dec 1)…" is dead on Dec 3, not on Dec 15);
+        # 2-day grace ("Workshop talk (Tue Dec 1)…" is dead on Dec 3, not on Dec 15);
         # open-ended overdue items wait for the --overdue-days threshold.
         evt = (_passed_date_in_title(r['title'], today, _as_date(r['source_date']))
                if dl and dl < event_cut else None)
