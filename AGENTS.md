@@ -34,6 +34,12 @@ directory that uses this tracker. Full flag reference: [REFERENCE.md](REFERENCE.
    search. The hash is canonical and always unambiguous; prefer it in
    `--depends` and notes, but `Project#N` numeric refs are fine.
 
+10. **`add` may refuse (exit 3, "add refused by ADD_GUARD").** The project's
+   `tracker_config.py` can define patterns for items that don't belong in the
+   tracker (one-step chores, other people's tasks). Do what the message says:
+   `append` to the item the work serves. Use `--force-why "<reason>"` only when it
+   truly needs its own item; the reason is recorded and visible in `audit`.
+
 ---
 
 ## Command crib
@@ -95,9 +101,9 @@ This project uses [itty-bitty-project-tracker](https://github.com/gnarayan/itty-
 - **Read:** `python3 scripts/todo.py list` (compact table; prefer over action_items.md); `show <id>` for detail
 - **Search:** `list --search TERM`; `--snoozed`/`--all`/`--standing` widen the view
 - **Claim:** `claim <id> [--by NAME]` before starting work — atomic, fails if another session already claimed it
-- **Add:** `python3 scripts/todo.py add --title "..."` (--section defaults to first slug in scripts/tracker_config.py)
+- **Add:** `python3 scripts/todo.py add --title "..."` (--section defaults to first slug in scripts/tracker_config.py) — exits 3 if the title matches the project's `ADD_GUARD` (chores, others' tasks): `append` to the parent item instead; `--force-why "<reason>"` only if it truly stands alone
 - **Update:** `update <id> [--deadline YYYY-MM-DD] [--tag STATUS] [--priority H|M|L] [--snooze DATE] [--recur RULE] [--depends IDs]` — pass "" to clear a field; --recur requires a deadline
-- **Audit:** `audit [--json]` — read-only stale report (overdue split by event date, missed recurring, dangling deps, standing candidates, untouched, near-dup titles); hub: `rollup.py --audit`. Judgment and closes stay with the agent/user.
+- **Audit:** `audit [--json]` — read-only stale report (overdue split by event date, missed recurring, dangling deps, standing candidates, untouched, near-dup titles, ADD_GUARD matches); hub: `rollup.py --audit`. Judgment and closes stay with the agent/user.
 - **Note:** `append <id> --text "..."` — dated, non-destructive; the safe default for status updates
 - **Close:** `done <id>` — irreversible, respawns recurring items; `archive <id>` retires them
 - Never edit `action_items.md` (auto-generated); never bypass the CLI with raw sqlite

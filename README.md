@@ -114,6 +114,10 @@ For agents (and impatient humans): `ready` lists open items with no unmet
 dependencies ("what can I work on now"), `claim <id>` atomically marks an item
 IN PROGRESS so two sessions can't grab the same one, and `prime` dumps a
 compact session-start snapshot (counts, overdue/ready/blocked, conventions).
+`audit` is a read-only stale report, and an optional `ADD_GUARD` in
+`tracker_config.py` makes `add` refuse items that don't belong (one-step chores,
+other people's tasks) whether or not the agent read any instructions
+([details](REFERENCE.md#add-guard-add_guard---force-why)).
 See [AGENTS.md](AGENTS.md).
 
 **The dashboard** (`python3 scripts/rollup.py --html`, or just load

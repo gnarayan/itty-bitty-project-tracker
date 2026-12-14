@@ -96,6 +96,77 @@ class TestAdd(_ProjectFixture):
         self.assertIn("Listed task", r.stdout)
 
 
+class TestAddGuard(_ProjectFixture):
+    """ADD_GUARD refuses matching titles unless --force-why; audit lists matches."""
+
+    GUARD = 'ADD_GUARD = [(r"^(\\[[^\\]]*\\]\\s*)*(email|forward)\\b", "one-step chore")]\n'
+
+    def _guard_on(self):
+        cfg = self.proj / "scripts" / "tracker_config.py"
+        cfg.write_text(cfg.read_text() + self.GUARD)
+
+    def test_guard_refuses_matching_title(self):
+        self._guard_on(); self._init()
+        r = self._run("add", "--title", "[SP] Email Bob about the thing")
+        self.assertEqual(r.returncode, 3)
+        self.assertIn("ADD_GUARD", r.stderr)
+        self.assertIn("one-step chore", r.stderr)
+        self.assertNotIn("Email Bob", self._run("list").stdout)
+
+    def test_guard_allows_nonmatching_title(self):
+        self._guard_on(); self._init()
+        self._add("--title", "Draft the policy amendment")
+
+    def test_force_why_overrides_and_records_reason(self):
+        self._guard_on(); self._init()
+        iid = self._add("--title", "Email Bob about the thing", "--force-why", "deadline-bound external ask")
+        shown = self._run("show", iid).stdout
+        self.assertIn("ADD_GUARD override (one-step chore): deadline-bound external ask", shown)
+        audit = json.loads(self._run("audit", "--json").stdout)
+        self.assertEqual(audit["guard_matches"], [])   # overridden items are not re-flagged
+
+    def test_audit_lists_items_added_before_guard(self):
+        self._init()
+        self._add("--title", "Forward the slides")      # no guard yet
+        self._guard_on()
+        audit = json.loads(self._run("audit", "--json").stdout)
+        self.assertEqual([m["title"] for m in audit["guard_matches"]], ["Forward the slides"])
+
+
+class TestNearDupOwnerTags(_ProjectFixture):
+    def test_different_owner_tags_not_paired(self):
+        self._init()
+        self._add("--title", "[ANA] current next steps")
+        self._add("--title", "[BEN] current next steps")
+        audit = json.loads(self._run("audit", "--json").stdout)
+        self.assertEqual(audit["near_duplicates"], [])
+
+    def test_same_owner_tag_still_paired(self):
+        self._init()
+        self._add("--title", "[ANA] finish the photometry pipeline")
+        self._add("--title", "[ANA] finish photometry pipeline docs")
+        audit = json.loads(self._run("audit", "--json").stdout)
+        self.assertEqual(len(audit["near_duplicates"]), 1)
+
+
+class TestEventGrace(_ProjectFixture):
+    def test_recent_past_event_flagged_before_overdue_threshold(self):
+        self._init()
+        d = date.today() - timedelta(days=5)
+        title = f"Quiz on {d.strftime('%b')} {d.day}: print and proctor"
+        self._add("--title", title, "--deadline", d.isoformat())
+        audit = json.loads(self._run("audit", "--json").stdout)
+        self.assertEqual([x["title"] for x in audit["overdue_event"]], [title])
+
+    def test_recent_open_ended_overdue_not_flagged(self):
+        self._init()
+        d = date.today() - timedelta(days=5)
+        self._add("--title", "Draft the policy memo", "--deadline", d.isoformat())
+        audit = json.loads(self._run("audit", "--json").stdout)
+        self.assertEqual(audit["overdue_open"], [])
+        self.assertEqual(audit["overdue_event"], [])
+
+
 class TestDone(_ProjectFixture):
     def test_done_removes_from_list(self):
         self._init()

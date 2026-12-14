@@ -321,6 +321,9 @@ def _validate_and_add(payload):
     if depends_on: cmd += ["--depends", depends_on]
     if priority:   cmd += ["--priority", priority]
     if wait_until: cmd += ["--snooze",   wait_until]
+    # Dashboard adds are typed by a person: ADD_GUARD exists to stop agent chores,
+    # so a hand-entered item passes it (the override note is recorded only on a match).
+    cmd += ["--force-why", "added by hand from the dashboard"]
 
     with _WRITE_LOCK:
         r = subprocess.run(cmd, cwd=str(proj_dir), capture_output=True, text=True)

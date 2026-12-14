@@ -92,6 +92,22 @@ SECTION_MAP = _c("SECTION_MAP", {d: s for s, d in SECTION_ORDER})
 
 STANDING_SLUG = _c("STANDING_SLUG", "standing_watch")
 
+# ADD_GUARD: [(regex, reason), ...] matched (case-insensitive) against the title on
+# `add`. A match refuses the add unless --force-why gives a reason, which is
+# recorded in the item's status. `audit` lists open items that match. Use it to
+# keep one-step chores and other people's tasks out of the tracker — enforced by
+# the CLI itself, so it holds whether or not an agent read any instructions.
+# e.g. [(r"^(\[[^\]]*\]\s*)*(email|send|forward)\b", "one-step chore")]
+ADD_GUARD = [(re.compile(rx, re.I), why) for rx, why in _c("ADD_GUARD", [])]
+
+
+def guard_match(title):
+    """Return the reason of the first ADD_GUARD pattern matching title, else None."""
+    for rx, why in ADD_GUARD:
+        if rx.search(title or ""):
+            return why
+    return None
+
 # OWNER_TAG_VARIANTS: list of substring patterns that flag a "personal owner" item.
 # Set to [] to disable the feature (no --owner flag, no ★ marker).
 OWNER_TAG_VARIANTS = _c("OWNER_TAG_VARIANTS", [])   # e.g. ["[ME]", "[MINE]"]
@@ -625,7 +641,8 @@ def _print_rows(rows, active_ids):
         marker       = "★" if (r['is_owner'] and OWNER_TAG_VARIANTS) else " "
         pri_str      = f" [{r['priority']}]" if r['priority'] else ""
         recur_str    = f"  🔁 {r['recur']}" if r['recur'] else ""
-        snooze_str   = f"  💤 until {r['wait_until']}" if r['wait_until'] else ""
+        snooze_str   = (f"  💤 until {r['wait_until']}"
+                        if r['wait_until'] and r['wait_until'] > date.today().isoformat() else "")
         blocked_by   = _blocked_by(r, active_ids)
         blocked_str  = ("  🔒 blocked by: " + ", ".join(f"#{x}" for x in blocked_by)) if blocked_by else ""
         print(f"{marker}{r['raw_id']:<5} {title_short:<55} {owner_short:<20} {deadline:<11} {tag}{pri_str}{recur_str}{snooze_str}{blocked_str}")
@@ -832,6 +849,18 @@ def cmd_add(args):
                 sys.exit(str(e))
 
     status_text = read_status_arg(args) or "OPEN"
+    why_guard = guard_match(args.title)
+    force_why = (getattr(args, 'force_why', None) or "").strip()
+    if why_guard and not force_why:
+        print(f"add refused by ADD_GUARD: {why_guard}\n"
+              f"  title: {args.title}\n"
+              f"  Instead: find the item this serves (todo.py list --search TERM) and\n"
+              f"  `todo.py append <id> --text ...`. If it truly needs its own item,\n"
+              f"  re-run with --force-why \"<reason>\" (the reason is recorded).",
+              file=sys.stderr)
+        sys.exit(3)
+    if why_guard:
+        status_text = f"{status_text}\nADD_GUARD override ({why_guard}): {force_why}"
     tag, deadline, emoji, _ = derive_fields(status_text, args.title, args.tag, args.deadline)
     owner_flag  = 1 if is_owner_item(args.title) else 0
     is_standing = 1 if args.section == STANDING_SLUG else 0
@@ -1237,6 +1266,10 @@ _STANDING_TAGS  = frozenset(["MONITORING", "DORMANT", "ON HOLD", "WATCH"])
 _STANDING_VERBS = re.compile(r'^\s*(\[[^\]]*\]\s*)*(watch|track|monitor|await)\b', re.I)
 
 
+EVENT_GRACE_DAYS = _c("EVENT_GRACE_DAYS", 2)
+_LEAD_TAG = re.compile(r"^\s*\[([^\]]+)\]")
+
+
 def audit_items(conn, today, overdue_days=14, stale_days=90, dup_threshold=0.4):
     """Return a dict of check-name → list of findings. Pure read."""
     cur = conn.cursor()
@@ -1255,12 +1288,14 @@ def audit_items(conn, today, overdue_days=14, stale_days=90, dup_threshold=0.4):
     today_iso    = today.isoformat()
     overdue_cut  = (today - timedelta(days=overdue_days)).isoformat()
     stale_cut    = (today - timedelta(days=stale_days)).isoformat()
+    event_cut    = (today - timedelta(days=EVENT_GRACE_DAYS)).isoformat()
 
     def ref(r):
         return {"id": r['raw_id'], "sort_id": r['sort_id'], "title": r['title']}
 
     out = {k: [] for k in ("overdue_event", "overdue_open", "recurring_missed",
-                           "dangling_deps", "event_passed_undated", "standing_candidates", "untouched", "near_duplicates")}
+                           "dangling_deps", "event_passed_undated", "standing_candidates", "untouched", "near_duplicates",
+                           "guard_matches")}
 
     active = []
     for r in rows:
@@ -1273,9 +1308,16 @@ def audit_items(conn, today, overdue_days=14, stale_days=90, dup_threshold=0.4):
         if r['is_standing'] or snoozed:
             continue
         active.append(r)
+        gw = guard_match(r['title'])
+        if gw and "ADD_GUARD override" not in (r['status_detail'] or ''):
+            out["guard_matches"].append({**ref(r), "reason": gw})
         dl = r['deadline'] or ''
-        if dl and dl < overdue_cut:
-            evt = _passed_date_in_title(r['title'], today, _as_date(r['source_date']))
+        # An item whose title names a dated event that has passed is flagged after a
+        # 2-day grace ("Quiz 6 (Tue Dec 1)…" is dead on Dec 3, not on Dec 15);
+        # open-ended overdue items wait for the --overdue-days threshold.
+        evt = (_passed_date_in_title(r['title'], today, _as_date(r['source_date']))
+               if dl and dl < event_cut else None)
+        if evt or (dl and dl < overdue_cut):
             (out["overdue_event"] if evt else out["overdue_open"]).append(
                 {**ref(r), "deadline": dl, "days_over": (today - date.fromisoformat(dl)).days})
         rolls = (r['status_detail'] or '').count("rolled recurring deadline")
@@ -1295,8 +1337,13 @@ def audit_items(conn, today, overdue_days=14, stale_days=90, dup_threshold=0.4):
                 out["untouched"].append({**ref(r), "last_touch": touch})
 
     toks = [(r, _title_tokens(r['title'])) for r in active]
+    lead = [(_LEAD_TAG.match(r['title'] or '') or [None, None])[1] for r, _ in toks]
     for i in range(len(toks)):
         for j in range(i + 1, len(toks)):
+            # different leading owner tags ("[ANA] …" vs "[BEN] …") = different people's
+            # items, however alike the rest of the title reads
+            if lead[i] and lead[j] and lead[i].upper() != lead[j].upper():
+                continue
             sim = _jaccard(toks[i][1], toks[j][1])
             if sim >= dup_threshold:
                 out["near_duplicates"].append(
@@ -1306,7 +1353,7 @@ def audit_items(conn, today, overdue_days=14, stale_days=90, dup_threshold=0.4):
 
 
 _AUDIT_HEADINGS = [
-    ("overdue_event",       "Overdue, event date in title has passed — close or reframe"),
+    ("overdue_event",       "Overdue ≥2d, event date in title has passed — close or reframe"),
     ("overdue_open",        "Overdue, open-ended — reschedule or close"),
     ("recurring_missed",    "Recurring, rolled ≥2 times without a done — still wanted?"),
     ("dangling_deps",       "Depends on a closed or missing id — satisfied or stale; clear it"),
@@ -1314,6 +1361,7 @@ _AUDIT_HEADINGS = [
     ("standing_candidates", "Monitor-shaped, no deadline, untouched — move to standing?"),
     ("untouched",           "No deadline and no dated note — still alive?"),
     ("near_duplicates",     "Near-duplicate titles — merge?"),
+    ("guard_matches",       "Matches ADD_GUARD (chore / not ours) — fold into its parent item"),
 ]
 
 
@@ -1564,6 +1612,8 @@ def build_parser():
     pa.add_argument("--status",      metavar="TEXT", default=None)
     pa.add_argument("--status-file", metavar="FILE", default=None,
                     help="Read status text from file ('-' = stdin)")
+    pa.add_argument("--force-why",   metavar="REASON", default=None,
+                    help="Override an ADD_GUARD refusal; the reason is recorded in the status")
 
     # update
     pu = sub.add_parser("update", help="Update fields of an item")

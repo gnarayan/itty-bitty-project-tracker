@@ -239,6 +239,17 @@ Cross-project checks live in the hub: `python3 scripts/rollup.py --audit
 [--json]` lists registered projects with no readable DB and near-duplicate
 titles across different project DBs.
 
+### Add guard (`ADD_GUARD`, `--force-why`)
+
+Set `ADD_GUARD = [(regex, reason), ...]` in `tracker_config.py` to keep a class of
+items out of the tracker. `add` refuses a title that matches (exit code 3, with the
+reason and what to do instead) unless `--force-why "<reason>"` is passed; the
+reason is appended to the item's status as `ADD_GUARD override (...)`. `audit`
+reports open items that match the guard without an override (`guard_matches`), so
+items added before the guard existed surface in the next stale sweep. The guard
+lives in the CLI, so it holds for every agent session whether or not it read any
+instructions. Adds from the dashboard form are typed by a person and pass it.
+
 ### Task dependencies (`--depends ID[,ID]`)
 
 Informational — does not block writes or completion. Unmet dependencies show a
