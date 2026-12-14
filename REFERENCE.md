@@ -248,7 +248,9 @@ reason is appended to the item's status as `ADD_GUARD override (...)`. `audit`
 reports open items that match the guard without an override (`guard_matches`), so
 items added before the guard existed surface in the next stale sweep. The guard
 lives in the CLI, so it holds for every agent session whether or not it read any
-instructions. Adds from the dashboard form are typed by a person and pass it.
+instructions. The guard does not apply to items added to the standing section
+(`STANDING_SLUG`), which is where waiting items and monitors belong. Adds from
+the dashboard form are typed by a person and pass it.
 
 ### Task dependencies (`--depends ID[,ID]`)
 

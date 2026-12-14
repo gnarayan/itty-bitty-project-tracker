@@ -38,7 +38,8 @@ directory that uses this tracker. Full flag reference: [REFERENCE.md](REFERENCE.
    `tracker_config.py` can define patterns for items that don't belong in the
    tracker (one-step chores, other people's tasks). Do what the message says:
    `append` to the item the work serves. Use `--force-why "<reason>"` only when it
-   truly needs its own item; the reason is recorded and visible in `audit`.
+   truly needs its own item; the reason is recorded and visible in `audit`. The
+   guard never applies to the standing section (waiting items, monitors).
 
 ---
 

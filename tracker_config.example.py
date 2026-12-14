@@ -30,7 +30,8 @@ STANDING_SLUG = "watch"     # items in this section are not surfaced in rollup
 # A match makes `todo.py add` refuse (exit 3) unless --force-why "<reason>" is
 # given; the reason is recorded in the item's status, and `audit` lists open
 # items that match without one. Keeps agent-generated chores out of the tracker
-# even when the agent never read your instructions. Dashboard adds pass it.
+# even when the agent never read your instructions. Items added to
+# STANDING_SLUG are exempt (that is where waiting items belong). Dashboard adds pass it.
 # ADD_GUARD = [
 #     (r"^(\[[^\]]*\]\s*)*(email|send|forward|tell|ping|nudge|remind)\b",
 #      "one-step chore: append it to the item it serves"),
